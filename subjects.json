@@ -1,0 +1,7 @@
+[
+  {"id":"kien-truc-may-tinh","name":"Kiến trúc máy tính","code":"KTMT"},
+  {"id":"mo-hinh-hoa","name":"Mô Hình Hóa","code":"MHH"},
+  {"id":"xac-suat-thong-ke","name":"Xác Suất Thống Kê","code":"XSTK"},
+  {"id":"dsa","name":"Cấu trúc dữ liệu và giải thuật","code":"DSA"},
+  {"id":"kinh-te-chinh-tri","name":"Kinh tế chính trị","code":"KTCT"}
+]

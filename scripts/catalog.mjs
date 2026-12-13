@@ -1,0 +1,87 @@
+import {copyFile, mkdir, readdir, readFile, rm, writeFile} from 'node:fs/promises';
+import {basename, dirname, extname, join} from 'node:path';
+import {fileURLToPath} from 'node:url';
+
+const root = fileURLToPath(new URL('../', import.meta.url));
+const subjects = JSON.parse(await readFile(join(root, 'subjects.json'), 'utf8'));
+const groups = ['theo-chuong', 'giua-ky', 'cuoi-ky'];
+const dist = join(root, 'dist');
+const htmlExtension = /\.html?$/i;
+const assetExtension = /\.(?:css|js|mjs|json|txt|png|jpe?g|webp|gif|avif|ico|mp3|ogg|mp4|webm|woff2?)$/i;
+
+if (!Array.isArray(subjects) || subjects.some(subject =>
+  !subject || typeof subject.id !== 'string' || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(subject.id) ||
+  typeof subject.name !== 'string' || !subject.name.trim() ||
+  typeof subject.code !== 'string' || !subject.code.trim()) ||
+  new Set(subjects.map(subject => subject.id)).size !== subjects.length) {
+  throw new Error('subjects.json phải có ID môn hợp lệ và không trùng.');
+}
+
+async function listEntries(path) {
+  try {
+    return (await readdir(path, {withFileTypes: true}))
+      .filter(entry => !entry.name.startsWith('.'))
+      .sort((left, right) => left.name.localeCompare(right.name, 'vi'));
+  } catch (error) {
+    if (error.code === 'ENOENT') return [];
+    throw error;
+  }
+}
+
+const quizzes = [];
+
+async function collectQuizzes(subjectId, group, folders = []) {
+  const segments = ['quizzes', subjectId, group, ...folders];
+  const directory = join(root, ...segments);
+  const entries = await listEntries(directory);
+  const index = folders.length && entries.find(entry =>
+    entry.isFile() && /^index\.html?$/i.test(entry.name));
+  const quizFiles = index ? [index] : entries.filter(entry =>
+    entry.isFile() && htmlExtension.test(entry.name));
+
+  for (const entry of quizFiles) {
+    const url = [...segments, entry.name].map(encodeURIComponent).join('/');
+    const title = entry === index ? folders.at(-1) : basename(entry.name, extname(entry.name));
+    quizzes.push({subject: subjectId, group, title, url});
+    const target = join(dist, ...segments, entry.name + '.quiz.json');
+    await mkdir(dirname(target), {recursive: true});
+    const html = await readFile(join(directory, entry.name), 'utf8');
+    await writeFile(target, JSON.stringify({html}));
+  }
+  if (index) await copyAssets(segments, entries);
+  else {
+    await copyAssets(segments, entries.filter(entry => entry.isFile()));
+    for (const entry of entries.filter(entry => entry.isDirectory())) {
+      await collectQuizzes(subjectId, group, [...folders, entry.name]);
+    }
+  }
+}
+
+async function copyAssets(segments, entries) {
+  for (const entry of entries) {
+    const source = join(root, ...segments, entry.name);
+    if (entry.isDirectory()) {
+      await copyAssets([...segments, entry.name], await listEntries(source));
+    } else if (entry.isFile() && assetExtension.test(entry.name) && !/\.quiz\.json$/i.test(entry.name)) {
+      const target = join(dist, ...segments, entry.name);
+      await mkdir(dirname(target), {recursive: true});
+      await copyFile(source, target);
+    }
+  }
+}
+
+// Start with a fresh output tree so removed quizzes cannot survive a rebuild.
+await rm(dist, {recursive: true, force: true});
+await mkdir(dist);
+for (const file of ['index.html', 'style.css', 'app.js', 'study-data.js']) {
+  await copyFile(join(root, file), join(dist, file));
+}
+for (const subject of subjects) {
+  for (const group of groups) {
+    await collectQuizzes(subject.id, group);
+  }
+}
+const catalog = 'window.NEP_HOC_CATALOG = ' + JSON.stringify({subjects, quizzes}, null, 2) + ';\n';
+await writeFile(join(root, 'catalog.js'), catalog);
+await writeFile(join(dist, 'catalog.js'), catalog);
+console.log('Đã tạo bản web trong dist/ với ' + quizzes.length + ' quiz.');

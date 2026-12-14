@@ -18,11 +18,11 @@ function isScore(value) {
   return Number.isFinite(value) && value >= 0 && value <= 4;
 }
 
-function loadStudyData() {
+function loadStudyData(accountId) {
   const defaults = {checklist: [], grades: [], last: '', target: '', notes: Object.create(null)};
   let stored;
   try {
-    stored = JSON.parse(localStorage.getItem(STORAGE_KEY));
+    stored = JSON.parse(localStorage.getItem(accountId ? STORAGE_KEY + '/' + accountId : STORAGE_KEY));
   } catch (error) {
     console.warn('Không đọc được dữ liệu Nếp Học.', error);
   }
@@ -50,9 +50,9 @@ function loadStudyData() {
   };
 }
 
-function saveStudyData(studyData) {
+function saveStudyData(studyData, accountId) {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(studyData));
+    localStorage.setItem(accountId ? STORAGE_KEY + '/' + accountId : STORAGE_KEY, JSON.stringify(studyData));
     return true;
   } catch (error) {
     console.warn('Không lưu được dữ liệu Nếp Học.', error);

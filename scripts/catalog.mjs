@@ -70,12 +70,32 @@ async function copyAssets(segments, entries) {
   }
 }
 
+async function optionalEnv(name) {
+  if (globalThis.Deno && (await Deno.permissions.query({name: 'env', variable: name})).state !== 'granted') {
+    return undefined;
+  }
+  return process.env[name];
+}
+
+const [url, key] = await Promise.all([
+  optionalEnv('NEP_SUPABASE_URL'), optionalEnv('NEP_SUPABASE_PUBLISHABLE_KEY'),
+]);
+let accountConfig = null;
+if (url || key) {
+  if (!/^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(url ?? '') ||
+      !/^sb_publishable_[A-Za-z0-9_-]+$/.test(key ?? '')) {
+    throw new Error('Cần URL Supabase chuẩn và khóa sb_publishable_ để bật tài khoản.');
+  }
+  accountConfig = {url, key};
+}
+
 // Start with a fresh output tree so removed quizzes cannot survive a rebuild.
 await rm(dist, {recursive: true, force: true});
 await mkdir(dist);
-for (const file of ['index.html', 'style.css', 'app.js', 'study-data.js', 'study-desk.webp']) {
+for (const file of ['index.html', 'style.css', 'app.js', 'study-data.js', 'account.js', 'study-desk.webp']) {
   await copyFile(join(root, file), join(dist, file));
 }
+await writeFile(join(dist, 'account-config.js'), 'window.NEP_ACCOUNT_CONFIG = ' + JSON.stringify(accountConfig) + ';\n');
 for (const subject of subjects) {
   for (const group of groups) {
     await collectQuizzes(subject.id, group);

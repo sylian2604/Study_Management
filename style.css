@@ -209,3 +209,21 @@ td, th { padding: 11px 10px; border-bottom: 1px solid var(--line); }
   from { opacity: .65; }
   to { opacity: 1; }
 }
+
+body {
+  background-image: linear-gradient(#f7f3e9d9, #f7f3e9d9), var(--account-background, none);
+  background-size: cover;
+  background-position: center;
+  min-height: 100vh;
+}
+.subject-cover, .subject-detail-cover {
+  display: block;
+  width: 100%;
+  object-fit: cover;
+  border-radius: 10px;
+}
+.card:has(.subject-cover) { grid-template-rows: auto auto auto 1fr auto; }
+.subject-cover { aspect-ratio: 3 / 1; }
+.subject-detail-cover { height: clamp(110px, 21vw, 220px); margin-top: 12px; }
+.account-identity { overflow-wrap: anywhere; }
+button:disabled { opacity: .65; cursor: wait; }

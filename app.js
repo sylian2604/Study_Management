@@ -21,9 +21,15 @@ function saveOrWarn() {
 
 function card(subject) {
   const items = checklistForSubject(subject.id);
-  return '<article class="card stack"><span class="badge">' + escapeHtml(subject.code) + '</span><h3>' + escapeHtml(subject.name) +
-    '</h3><p class="muted">' + quizzesForSubject(subject.id).length + ' quiz · ' + countCompletedItems(items) + '/' + items.length +
-    ' mục đã học</p>' + link('#subject/' + subject.id, 'Mở môn') + '</article>';
+  const quizCount = quizzesForSubject(subject.id).length;
+  const completed = countCompletedItems(items);
+  const href = escapeHtml('#subject/' + subject.id);
+  return `<article class="card">
+    <div class="card-meta"><span class="badge">${escapeHtml(subject.code)}</span><span>${quizCount} quiz</span></div>
+    <h3>${escapeHtml(subject.name)}</h3>
+    <p class="muted">${items.length ? completed + '/' + items.length + ' mục đã học' : 'Chưa có mục ôn tập'}</p>
+    <a class="card-link" href="${href}" aria-label="Mở môn ${escapeHtml(subject.name)}">Mở môn <span aria-hidden="true">↗</span></a>
+  </article>`;
 }
 
 function quizLink(quiz) {
@@ -67,21 +73,43 @@ async function renderQuiz(quiz) {
 
 function overview() {
   const last = quizzes.find(quiz => quiz.url === studyData.last);
-  return intro('nếp học.', 'Thư viện quiz và sổ theo dõi học tập của bạn.') +
-    '<div class="split"><section class="panel hero stack"><h2>' + (last ? escapeHtml(last.title) : 'Ôn tập theo môn') +
-    '</h2><p>' + (last ? 'Quiz đã mở gần nhất' : 'Mở thư viện để chọn đề hoặc thêm mục cần học.') + '</p>' +
-    (last ? quizLink(last) : link('#subjects', 'Xem môn học')) +
-    '</section><div class="stack"><section class="panel stack"><h2>Checklist ôn tập</h2><p class="metric">' +
-    countCompletedItems(studyData.checklist) + ' / ' + studyData.checklist.length + ' mục</p>' + link('#progress', 'Xem tiến độ') +
-    '</section><section class="panel stack"><h2>GPA tích lũy</h2><p class="metric">' + formatGpa(studyData.grades) +
-    '</p>' + link('#gpa', 'Xem kết quả') + '</section></div></div>' +
-    '<section class="section stack"><h2>Môn học của bạn</h2><div class="grid">' + subjects.map(card).join('') + '</div></section>';
+  const completed = countCompletedItems(studyData.checklist);
+  const total = studyData.checklist.length;
+  return `<section class="hero" aria-labelledby="overview-title">
+    <div class="hero-content">
+      <p class="hero-kicker">Không gian học tập cá nhân</p>
+      <h1 id="overview-title">Học theo <em>nhịp của bạn.</em></h1>
+      <p class="hero-summary">${last
+        ? 'Quiz mở gần nhất · ' + escapeHtml(last.title)
+        : 'Tìm đề ôn, ghi lại bài học và theo dõi tiến độ theo từng môn.'}</p>
+      <div class="hero-actions">${last ? quizLink(last) : link('#subjects', 'Khám phá môn học')}
+      <a class="hero-link" href="${last ? '#subjects' : '#progress'}">${last ? 'Tất cả môn học' : 'Xem tiến độ'} <span aria-hidden="true">↗</span></a></div>
+    </div>
+  </section>
+  <div class="dashboard-metrics">
+    <section class="panel stat-panel">
+      <div><h2>Tiến độ ôn tập</h2><p class="metric">${completed}<span> / ${total} mục</span></p></div>
+      <a href="#progress">Xem tiến độ <span aria-hidden="true">↗</span></a>
+      <progress aria-label="Tiến độ ôn tập" value="${completed}" max="${Math.max(1, total)}"></progress>
+    </section>
+    <section class="panel stat-panel">
+      <div><h2>GPA tích lũy</h2><p class="metric">${formatGpa(studyData.grades)}<span> / 4,00</span></p></div>
+      <a href="#gpa">Xem bảng điểm <span aria-hidden="true">↗</span></a>
+      <p class="muted">${studyData.grades.length ? studyData.grades.length + ' môn đã nhập điểm' : 'Chưa có điểm đã lưu'}</p>
+    </section>
+  </div>
+  <section class="section stack">
+    <div class="section-heading"><h2>Môn học của bạn</h2><a href="#subjects">Xem tất cả <span aria-hidden="true">↗</span></a></div>
+    <div class="grid">${subjects.map(card).join('')}</div>
+  </section>`;
 }
 
 function library() {
-  return intro('môn học.', 'Tìm theo tên môn, mã môn hoặc tên quiz.') +
-    '<label>Tìm trong thư viện<input id="search" type="search" placeholder="Ví dụ: DSA, Pipeline"></label>' +
-    '<div id="results" class="grid section">' + subjects.map(card).join('') + '</div>';
+  return intro('Thư viện môn học', 'Tìm theo tên môn, mã môn hoặc tên quiz.') +
+    `<div class="library-search"><label for="search">Tìm trong thư viện</label>
+      <input id="search" type="search" placeholder="Ví dụ: DSA, Pipeline"></div>
+    <p id="result-count" class="list-meta" role="status">${subjects.length} môn học</p>
+    <div id="results" class="grid">${subjects.map(card).join('')}</div>`;
 }
 
 function subjectPage(subject) {
@@ -94,7 +122,7 @@ function subjectPage(subject) {
   }).join('');
   return '<a class="back" href="#subjects">← Môn học</a>' + intro(escapeHtml(subject.name), 'Quiz ôn tập và ghi chú của môn.') +
     '<div class="split"><div class="stack">' + sections +
-    '<form id="notes" class="panel stack"><h2>Note bài giảng</h2><label>Ghi chú<textarea name="note" rows="5">' +
+    '<form id="notes" class="panel stack"><h2>Ghi chú bài giảng</h2><label>Ghi chú<textarea name="note" rows="5">' +
     escapeHtml(studyData.notes[subject.id] || '') + '</textarea></label><button>Lưu ghi chú</button><p class="status" role="status"></p></form></div>' +
     '<section class="panel stack"><h2>Checklist ôn tập</h2><p>' + countCompletedItems(items) + '/' + items.length + ' mục đã học</p>' +
     items.map(item => '<div class="line row"><label class="check"><input type="checkbox" data-mark="' + escapeHtml(item.id) +
@@ -104,7 +132,7 @@ function subjectPage(subject) {
 }
 
 function progressPage() {
-  return intro('tiến độ học tập.', 'Tiến độ được tính từ những mục bạn đã đánh dấu.') +
+  return intro('Tiến độ học tập', 'Tiến độ được tính từ những mục bạn đã đánh dấu.') +
     '<div class="panel stack">' + subjects.map(subject => {
       const items = checklistForSubject(subject.id);
       return '<div class="stack row"><div class="line"><a href="#subject/' + escapeHtml(subject.id) + '">' + escapeHtml(subject.name) +
@@ -116,7 +144,7 @@ function progressPage() {
 function gpaPage(editId) {
   const editing = studyData.grades.find(row => row.id === editId) || {};
   const terms = [...new Set(studyData.grades.map(row => row.term))];
-  return intro('kết quả học tập.', 'GPA hệ 4 được tính theo số tín chỉ của từng môn.') +
+  return intro('Kết quả học tập', 'GPA hệ 4 được tính theo số tín chỉ của từng môn.') +
     '<div class="split"><section class="panel stack"><h2>GPA tích lũy</h2><p class="metric">' + formatGpa(studyData.grades) +
     (studyData.grades.length ? ' / 4,00' : '') + '</p>' +
     terms.map(term => '<p class="line"><span>' + escapeHtml(term) + '</span><strong>' +
@@ -161,7 +189,10 @@ appRoot.addEventListener('input', event => {
   const query = normalizeSearchText(event.target.value.trim());
   const matches = subjects.filter(subject => normalizeSearchText([subject.name, subject.code,
     ...quizzesForSubject(subject.id).map(quiz => quiz.title)].join(' ')).includes(query));
-  document.querySelector('#results').innerHTML = matches.length ? matches.map(card).join('') : '<p>Không tìm thấy môn hoặc quiz phù hợp.</p>';
+  document.querySelector('#result-count').textContent = matches.length + ' môn học';
+  document.querySelector('#results').innerHTML = matches.length
+    ? matches.map(card).join('')
+    : '<p class="panel empty-results">Không tìm thấy môn hoặc quiz phù hợp.</p>';
 });
 
 appRoot.addEventListener('submit', event => {
@@ -212,7 +243,9 @@ appRoot.addEventListener('click', event => {
   if (!action) return;
   if (action.dataset.edit || action.hasAttribute('data-cancel')) {
     appRoot.innerHTML = gpaPage(action.dataset.edit);
-    document.querySelector('#grade input').focus();
+    const gradeForm = appRoot.querySelector('#grade');
+    gradeForm.classList.add('view-enter');
+    gradeForm.querySelector('input').focus();
   }
   if (action.dataset.remove && confirm('Xóa mục checklist này?')) {
     studyData.checklist = studyData.checklist.filter(item => item.id !== action.dataset.remove);
@@ -229,5 +262,8 @@ appRoot.addEventListener('click', event => {
 window.addEventListener('hashchange', () => {
   render();
   window.scrollTo(0, 0);
+  for (const section of appRoot.children) {
+    section.classList.add('view-enter');
+  }
 });
 render();

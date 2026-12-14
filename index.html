@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#f7f3e9">
 <title>Nếp Học</title>
 <link rel="stylesheet" href="style.css">
 <script defer src="catalog.js"></script>
@@ -10,9 +11,12 @@
 <script defer src="app.js"></script>
 </head>
 <body>
-<header><a class="brand" href="#overview">Nếp Học</a><nav aria-label="Điều hướng chính">
+<header class="site-header"><div class="header-inner">
+<a class="brand" href="#overview"><span class="brand-mark" aria-hidden="true">N</span>Nếp Học</a>
+<nav aria-label="Điều hướng chính">
 <a href="#overview">Tổng quan</a><a href="#subjects">Môn học</a><a href="#progress">Tiến độ</a><a href="#gpa">Kết quả học tập</a>
-</nav></header>
+</nav>
+</div></header>
 <main id="app"></main>
 <noscript>Bật JavaScript để sử dụng Nếp Học.</noscript>
 </body>

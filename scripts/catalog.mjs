@@ -73,7 +73,7 @@ async function copyAssets(segments, entries) {
 // Start with a fresh output tree so removed quizzes cannot survive a rebuild.
 await rm(dist, {recursive: true, force: true});
 await mkdir(dist);
-for (const file of ['index.html', 'style.css', 'app.js', 'study-data.js']) {
+for (const file of ['index.html', 'style.css', 'app.js', 'study-data.js', 'study-desk.webp']) {
   await copyFile(join(root, file), join(dist, file));
 }
 for (const subject of subjects) {

@@ -11,11 +11,8 @@ concurrency:
   group: pages
   cancel-in-progress: false
 jobs:
-  deploy:
+  build:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.publish.outputs.page_url }}
     env:
       # Falls back to the old NEP_ variables until they are renamed in the repo settings.
       SM_SUPABASE_URL: ${{ vars.SM_SUPABASE_URL || vars.NEP_SUPABASE_URL }}
@@ -44,5 +41,13 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist
+  # A separate job, so the uploaded artifact is visible before publishing and a failed publish can be re-run alone.
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.publish.outputs.page_url }}
+    steps:
       - uses: actions/deploy-pages@v4
         id: publish

@@ -14,12 +14,12 @@ jobs:
   build:
     runs-on: ubuntu-latest
     env:
-      # Falls back to the old NEP_ variables until they are renamed in the repo settings.
-      SM_SUPABASE_URL: ${{ vars.SM_SUPABASE_URL || vars.NEP_SUPABASE_URL }}
-      SM_SUPABASE_PUBLISHABLE_KEY: ${{ vars.SM_SUPABASE_PUBLISHABLE_KEY || vars.NEP_SUPABASE_PUBLISHABLE_KEY }}
+      # Both values are public: the browser receives them. Repo variables with the same names override them.
+      SM_SUPABASE_URL: ${{ vars.SM_SUPABASE_URL || 'https://afhgqhjvcssrwukvburi.supabase.co' }}
+      SM_SUPABASE_PUBLISHABLE_KEY: ${{ vars.SM_SUPABASE_PUBLISHABLE_KEY || 'sb_publishable_oWQ1ZPDZIF7rsA_UpgudVA_uUJT_F27' }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
       # A failure here leaves the currently published site untouched.
@@ -38,7 +38,7 @@ jobs:
             fi
           done
       - run: node scripts/catalog.mjs
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: dist
   # A separate job, so the uploaded artifact is visible before publishing and a failed publish can be re-run alone.
@@ -49,5 +49,5 @@ jobs:
       name: github-pages
       url: ${{ steps.publish.outputs.page_url }}
     steps:
-      - uses: actions/deploy-pages@v4
+      - uses: actions/deploy-pages@v5
         id: publish

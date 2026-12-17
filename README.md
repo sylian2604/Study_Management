@@ -42,7 +42,7 @@ Web vẫn chạy ở chế độ hiện tại khi chưa có cấu hình Supabase
 
 1. Tạo hoặc chọn project Supabase. Chạy toàn bộ `supabase/schema.sql` trong SQL Editor của project để tạo bảng, bucket ảnh riêng tư và quyền theo người dùng.
 2. Bật Google trong Authentication → Providers. Trong Google Cloud, tạo OAuth client loại Web application và đăng ký callback Supabase mà dashboard hiển thị. Nhập Client ID và Client Secret vào Supabase. Trong Supabase Authentication → URL Configuration, đặt Site URL là `https://sylian2604.github.io/Study_Management/`; cho phép URL này và `http://127.0.0.1:8765/` làm redirect khi thử trên Mac.
-3. Trong repo GitHub, vào Settings → Secrets and variables → Actions → Variables. Tạo `SM_SUPABASE_URL` (ví dụ `https://<project-ref>.supabase.co`) và `SM_SUPABASE_PUBLISHABLE_KEY` (khóa bắt đầu bằng `sb_publishable_`). Chạy lại workflow Publish Quản lý học tập. Chỉ đưa khóa publishable vào GitHub Pages. Google Client Secret và khóa Supabase secret chỉ dùng phía dịch vụ.
+3. URL và khóa publishable của project hiện tại nằm trong `.github/workflows/pages.yml`. Để dùng project Supabase khác, sửa hai giá trị đó, hoặc vào Settings → Secrets and variables → Actions → Variables của repo và tạo `SM_SUPABASE_URL` (ví dụ `https://<project-ref>.supabase.co`) và `SM_SUPABASE_PUBLISHABLE_KEY` (khóa bắt đầu bằng `sb_publishable_`). Chạy lại workflow Publish Quản lý học tập. Chỉ đưa khóa publishable vào GitHub Pages. Google Client Secret và khóa Supabase secret chỉ dùng phía dịch vụ.
 4. Để thử local, đặt hai biến môi trường trên trước khi build. Với Deno dùng lệnh:
 
    ```sh
@@ -56,6 +56,6 @@ Nếu chỉ dùng cho cá nhân, hãy tắt đăng ký người dùng mới tron
 ## Nâng cấp từ bản dùng tên NEP
 
 1. Chạy lại toàn bộ `supabase/schema.sql` ngay trước khi push. File đổi tên bảng `nep_*` thành `sm_*` tại chỗ và giữ nguyên dữ liệu. Bản web cũ không tải được tài khoản cho đến khi bản mới xuất bản xong.
-2. Push lên main. Workflow vẫn nhận biến `NEP_SUPABASE_*` cũ, nên có thể đổi sang `SM_SUPABASE_*` trong GitHub sau. Workflow dừng trước khi xuất bản nếu thiếu cấu hình hoặc chưa có bảng `sm_*`, nên trang đang chạy không bị ảnh hưởng.
+2. Push lên main. Biến `NEP_SUPABASE_*` trên GitHub không còn được dùng và có thể xóa. Workflow dừng trước khi xuất bản nếu thiếu cấu hình hoặc chưa có bảng `sm_*`, nên trang đang chạy không bị ảnh hưởng.
 
 Dữ liệu trên trình duyệt và phiên đăng nhập tự chuyển sang tên mới ở lần mở đầu tiên. Bucket ảnh giữ tên `nep-images` vì Supabase không đổi tên bucket tại chỗ được.

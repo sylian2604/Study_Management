@@ -1,4 +1,4 @@
-window.NEP_HOC_CATALOG = {
+window.SM_CATALOG = {
   "subjects": [
     {
       "id": "kien-truc-may-tinh",

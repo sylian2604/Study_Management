@@ -1,4 +1,4 @@
-name: Publish Nếp Học
+name: Publish Quản lý học tập
 on:
   push:
     branches: [main]
@@ -23,8 +23,9 @@ jobs:
           node-version: 22
       - run: node scripts/catalog.mjs
         env:
-          NEP_SUPABASE_URL: ${{ vars.NEP_SUPABASE_URL }}
-          NEP_SUPABASE_PUBLISHABLE_KEY: ${{ vars.NEP_SUPABASE_PUBLISHABLE_KEY }}
+          # Falls back to the old NEP_ variables until they are renamed in the repo settings.
+          SM_SUPABASE_URL: ${{ vars.SM_SUPABASE_URL || vars.NEP_SUPABASE_URL }}
+          SM_SUPABASE_PUBLISHABLE_KEY: ${{ vars.SM_SUPABASE_PUBLISHABLE_KEY || vars.NEP_SUPABASE_PUBLISHABLE_KEY }}
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

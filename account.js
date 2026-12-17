@@ -1,10 +1,14 @@
 'use strict';
 
-const nepAccount = (() => {
-  const config = window.NEP_ACCOUNT_CONFIG;
+const smAccount = (() => {
+  const config = window.SM_ACCOUNT_CONFIG;
   const account = {phase: config ? 'loading' : 'unconfigured', user: null, subjects: [], profile: null, images: new Map()};
   const imageTypes = {'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp'};
   const signedUrlLifetime = 60 * 60;
+  // Supabase cannot rename a bucket in place, so existing images stay in the original one.
+  const imageBucket = 'nep-images';
+  const authStorageKey = 'sm-auth-v1';
+  const legacyAuthStorageKey = 'nep-hoc-auth-v1';
   let client;
   let notify;
   let revision = 0;
@@ -28,13 +32,13 @@ const nepAccount = (() => {
   }
 
   function bucket() {
-    return client.storage.from('nep-images');
+    return client.storage.from(imageBucket);
   }
 
-  async function refresh(userId, currentRevision = revision) {
+  async function refresh(userId, currentRevision, imagesOnly = false) {
     const [subjectsResponse, profileResponse] = await Promise.all([
-      client.from('nep_subjects').select('id,name,code,cover_path').eq('user_id', userId).order('created_at'),
-      client.from('nep_profiles').select('background_path').eq('user_id', userId).maybeSingle(),
+      client.from('sm_subjects').select('id,name,code,cover_path').eq('user_id', userId).order('created_at'),
+      client.from('sm_profiles').select('background_path').eq('user_id', userId).maybeSingle(),
     ]);
     const subjects = result(subjectsResponse);
     const profile = result(profileResponse);
@@ -51,11 +55,31 @@ const nepAccount = (() => {
     }
     if (revision !== currentRevision) return;
     Object.assign(account, {subjects, profile, images, phase: 'ready'});
+    scheduleImageRefresh(userId, currentRevision, signedUrlLifetime - 300);
+    notify(imagesOnly);
+  }
+
+  function scheduleImageRefresh(userId, currentRevision, seconds) {
     clearTimeout(refreshTimer);
     refreshTimer = setTimeout(() => {
-      if (revision === currentRevision) void refresh(userId, currentRevision).catch(console.warn);
-    }, (signedUrlLifetime - 300) * 1000);
-    notify();
+      if (revision !== currentRevision) return;
+      void refresh(userId, currentRevision, true).catch(error => {
+        console.warn('Không làm mới được ảnh.', error);
+        if (revision === currentRevision) scheduleImageRefresh(userId, currentRevision, 60);
+      });
+    }, seconds * 1000);
+  }
+
+  // Keeps people signed in after the storage key was renamed.
+  function migrateAuthSession() {
+    try {
+      const legacy = localStorage.getItem(legacyAuthStorageKey);
+      if (legacy === null) return;
+      if (localStorage.getItem(authStorageKey) === null) localStorage.setItem(authStorageKey, legacy);
+      localStorage.removeItem(legacyAuthStorageKey);
+    } catch (error) {
+      console.warn('Không chuyển được phiên đăng nhập cũ.', error);
+    }
   }
 
   function applySession(session) {
@@ -69,7 +93,7 @@ const nepAccount = (() => {
     // Run queries after Supabase finishes its auth-state callback.
     setTimeout(() => void refresh(user.id, currentRevision).catch(error => {
       if (revision !== currentRevision) return;
-      console.warn('Không tải được tài khoản Nếp Học.', error);
+      console.warn('Không tải được tài khoản.', error);
       account.phase = 'error';
       notify();
     }), 0);
@@ -80,8 +104,9 @@ const nepAccount = (() => {
     notify = onChange;
     try {
       await loadSdk();
+      migrateAuthSession();
       client = window.supabase.createClient(config.url, config.key, {
-        auth: {flowType: 'pkce', storageKey: 'nep-hoc-auth-v1'},
+        auth: {flowType: 'pkce', storageKey: authStorageKey},
       });
       client.auth.onAuthStateChange((_, session) => applySession(session));
     } catch (error) {
@@ -137,11 +162,11 @@ const nepAccount = (() => {
       if (currentRevision !== revision) throw new Error('Phiên đăng nhập đã thay đổi.');
       const fields = {name, code, cover_path: coverPath};
       if (existing) {
-        const update = client.from('nep_subjects').update(fields).eq('id', id).eq('user_id', userId);
+        const update = client.from('sm_subjects').update(fields).eq('id', id).eq('user_id', userId);
         const guarded = previous ? update.eq('cover_path', previous) : update.is('cover_path', null);
         result(await guarded.select('id').single());
       } else {
-        result(await client.from('nep_subjects').insert({...fields, user_id: userId}));
+        result(await client.from('sm_subjects').insert({...fields, user_id: userId}));
       }
     } catch (error) {
       await removeImage(uploaded);
@@ -149,6 +174,15 @@ const nepAccount = (() => {
       throw error;
     }
     if (previous !== coverPath) await removeImage(previous);
+    await refresh(userId, currentRevision);
+  }
+
+  async function removeSubject(id) {
+    const {id: userId} = account.user;
+    const currentRevision = revision;
+    const deleted = result(await client.from('sm_subjects').delete()
+      .eq('id', id).eq('user_id', userId).select('cover_path').maybeSingle());
+    await removeImage(deleted?.cover_path);
     await refresh(userId, currentRevision);
   }
 
@@ -161,11 +195,11 @@ const nepAccount = (() => {
     try {
       if (currentRevision !== revision) throw new Error('Phiên đăng nhập đã thay đổi.');
       if (account.profile) {
-        const update = client.from('nep_profiles').update({background_path: uploaded}).eq('user_id', userId);
+        const update = client.from('sm_profiles').update({background_path: uploaded}).eq('user_id', userId);
         const guarded = previous ? update.eq('background_path', previous) : update.is('background_path', null);
         result(await guarded.select('user_id').single());
       } else {
-        result(await client.from('nep_profiles').insert({user_id: userId, background_path: uploaded}));
+        result(await client.from('sm_profiles').insert({user_id: userId, background_path: uploaded}));
       }
     } catch (error) {
       await removeImage(uploaded);
@@ -175,5 +209,5 @@ const nepAccount = (() => {
     await refresh(userId, currentRevision);
   }
 
-  return Object.assign(account, {start, signIn, signOut, saveSubject, saveBackground});
+  return Object.assign(account, {start, signIn, signOut, saveSubject, removeSubject, saveBackground});
 })();

@@ -78,7 +78,7 @@ async function optionalEnv(name) {
 }
 
 const [url, key] = await Promise.all([
-  optionalEnv('NEP_SUPABASE_URL'), optionalEnv('NEP_SUPABASE_PUBLISHABLE_KEY'),
+  optionalEnv('SM_SUPABASE_URL'), optionalEnv('SM_SUPABASE_PUBLISHABLE_KEY'),
 ]);
 let accountConfig = null;
 if (url || key) {
@@ -95,13 +95,13 @@ await mkdir(dist);
 for (const file of ['index.html', 'style.css', 'app.js', 'study-data.js', 'account.js', 'study-desk.webp']) {
   await copyFile(join(root, file), join(dist, file));
 }
-await writeFile(join(dist, 'account-config.js'), 'window.NEP_ACCOUNT_CONFIG = ' + JSON.stringify(accountConfig) + ';\n');
+await writeFile(join(dist, 'account-config.js'), 'window.SM_ACCOUNT_CONFIG = ' + JSON.stringify(accountConfig) + ';\n');
 for (const subject of subjects) {
   for (const group of groups) {
     await collectQuizzes(subject.id, group);
   }
 }
-const catalog = 'window.NEP_HOC_CATALOG = ' + JSON.stringify({subjects, quizzes}, null, 2) + ';\n';
+const catalog = 'window.SM_CATALOG = ' + JSON.stringify({subjects, quizzes}, null, 2) + ';\n';
 await writeFile(join(root, 'catalog.js'), catalog);
 await writeFile(join(dist, 'catalog.js'), catalog);
 console.log('Đã tạo bản web trong dist/ với ' + quizzes.length + ' quiz.');

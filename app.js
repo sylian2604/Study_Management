@@ -1,10 +1,13 @@
 'use strict';
 
-const {subjects, quizzes} = window.NEP_HOC_CATALOG;
+const {subjects, quizzes} = window.SM_CATALOG;
 const appRoot = document.querySelector('#app');
-let studyAccountId = nepAccount.phase === 'loading' ? 'pending' : null;
+let studyAccountId = smAccount.phase === 'loading' ? 'pending' : null;
 let studyData = loadStudyData(studyAccountId);
-const allSubjects = () => [...subjects, ...nepAccount.subjects];
+let hasUnsavedData = false;
+let currentPage = 'overview';
+let editingGradeId = '';
+const allSubjects = () => [...subjects, ...smAccount.subjects];
 
 const quizGroups = {'theo-chuong': 'Theo chương', 'giua-ky': 'Giữa kỳ', 'cuoi-ky': 'Cuối kỳ'};
 const escapeHtml = value => String(value).replace(/[&<>"']/g, char =>
@@ -15,9 +18,44 @@ const link = (href, label) => '<a class="button" href="' + escapeHtml(href) + '"
 const quizzesForSubject = id => quizzes.filter(quiz => quiz.subject === id);
 const checklistForSubject = id => studyData.checklist.filter(item => item.subject === id);
 const countCompletedItems = items => items.filter(item => item.done).length;
-function saveOrWarn() {
-  if (!saveStudyData(studyData, studyAccountId)) {
+
+// Applies a change on top of the latest stored data, so another open tab is not overwritten.
+function updateStudyData(change) {
+  if (!hasUnsavedData) studyData = loadStudyData(studyAccountId);
+  change(studyData);
+  hasUnsavedData = !saveStudyData(studyData, studyAccountId);
+  return !hasUnsavedData;
+}
+
+function updateOrWarn(change) {
+  if (!updateStudyData(change)) {
     alert('Trình duyệt không lưu được dữ liệu. Thay đổi hiện chỉ có trong phiên này.');
+  }
+}
+
+// The <base> tag makes "#section" links leave the srcdoc page, so quizzes scroll to the target themselves.
+const quizAnchorScript = `<script>document.addEventListener('click', event => {
+  const anchor = event.target.closest?.('a[href^="#"]');
+  if (!anchor || event.defaultPrevented) return;
+  event.preventDefault();
+  let id = anchor.getAttribute('href').slice(1);
+  try { id = decodeURIComponent(id); } catch {}
+  const target = id ? document.getElementById(id) || document.getElementsByName(id)[0] : document.documentElement;
+  target?.scrollIntoView();
+});</script>`;
+
+function coverImage(path, className) {
+  const url = smAccount.images.get(path);
+  return url ? '<img class="' + className + '" data-image-path="' + escapeHtml(path) + '" src="' + escapeHtml(url) +
+    '" alt="" loading="lazy" referrerpolicy="no-referrer">' : '';
+}
+
+function applyAccountImages() {
+  const background = smAccount.images.get(smAccount.profile?.background_path);
+  document.body.style.setProperty('--account-background', background ? 'url(' + JSON.stringify(background) + ')' : 'none');
+  for (const image of appRoot.querySelectorAll('[data-image-path]')) {
+    const url = smAccount.images.get(image.dataset.imagePath);
+    if (url && image.src !== url) image.src = url;
   }
 }
 
@@ -26,9 +64,8 @@ function card(subject) {
   const quizCount = quizzesForSubject(subject.id).length;
   const completed = countCompletedItems(items);
   const href = escapeHtml('#subject/' + subject.id);
-  const cover = nepAccount.images.get(subject.cover_path);
   return `<article class="card">
-    ${cover ? '<img class="subject-cover" src="' + escapeHtml(cover) + '" alt="" loading="lazy" referrerpolicy="no-referrer">' : ''}
+    ${coverImage(subject.cover_path, 'subject-cover')}
     <div class="card-meta"><span class="badge">${escapeHtml(subject.code)}</span><span>${quizCount} quiz</span></div>
     <h3>${escapeHtml(subject.name)}</h3>
     <p class="muted">${items.length ? completed + '/' + items.length + ' mục đã học' : 'Chưa có mục ôn tập'}</p>
@@ -61,13 +98,12 @@ async function renderQuiz(quiz) {
     const frame = document.createElement('iframe');
     frame.className = 'quiz-frame';
     frame.title = quiz.title;
-    frame.setAttribute('sandbox', 'allow-scripts allow-forms');
+    frame.setAttribute('sandbox', 'allow-scripts allow-forms allow-modals');
     const base = '<base href="' + escapeHtml(source.href) + '">';
-    frame.srcdoc = '<!doctype html>' + base + html.replace(/^\s*<!doctype html\s*>/i, '');
+    frame.srcdoc = '<!doctype html>' + base + quizAnchorScript + html.replace(/^\s*<!doctype html\s*>/i, '');
     status.replaceWith(frame);
     if (studyData.last !== quiz.url) {
-      studyData.last = quiz.url;
-      saveOrWarn();
+      updateOrWarn(data => { data.last = quiz.url; });
     }
   } catch (error) {
     console.warn('Không mở được quiz.', error);
@@ -77,8 +113,9 @@ async function renderQuiz(quiz) {
 
 function overview() {
   const last = quizzes.find(quiz => quiz.url === studyData.last);
-  const completed = countCompletedItems(studyData.checklist);
-  const total = studyData.checklist.length;
+  const items = allSubjects().flatMap(subject => checklistForSubject(subject.id));
+  const completed = countCompletedItems(items);
+  const total = items.length;
   return `<section class="hero" aria-labelledby="overview-title">
     <div class="hero-content">
       <p class="hero-kicker">Không gian học tập cá nhân</p>
@@ -111,34 +148,49 @@ function overview() {
 function library() {
   return intro('Thư viện môn học', 'Tìm theo tên môn, mã môn hoặc tên quiz.') +
     `<div class="library-search"><label for="search">Tìm trong thư viện</label>
-      <input id="search" type="search" placeholder="Ví dụ: DSA, Pipeline"></div>
+      <input id="search" name="search" type="search" placeholder="Ví dụ: DSA, Pipeline"></div>
     <p id="result-count" class="list-meta" role="status">${allSubjects().length} môn học</p>
     <div id="results" class="grid">${allSubjects().map(card).join('')}</div>`;
 }
 
+function studyDataPanel() {
+  const canImportGuest = smAccount.user && hasStudyData(loadStudyData(null));
+  return `<section class="panel stack section"><h2>Dữ liệu học tập</h2>
+    <p class="muted">Checklist, ghi chú và GPA chỉ lưu trong trình duyệt này. Hãy tải bản sao lưu trước khi đổi máy hoặc xóa dữ liệu trình duyệt.</p>
+    <div class="actions"><button data-study-action="export">Tải bản sao lưu</button>
+    <button class="secondary" data-study-action="import">Nhập bản sao lưu</button>
+    ${canImportGuest ? '<button class="secondary" data-study-action="import-guest">Gộp dữ liệu từ chế độ khách</button>' : ''}</div>
+    <input id="backup-file" type="file" accept="application/json,.json" hidden>
+    <p id="study-data-status" class="status" role="status"></p></section>`;
+}
+
 function accountPage(editId) {
+  return accountSection(editId) + (smAccount.phase === 'loading' ? '' : studyDataPanel());
+}
+
+function accountSection(editId) {
   const heading = intro('Tài khoản', 'Quản lý môn học và giao diện cá nhân.');
-  if (nepAccount.phase === 'unconfigured') {
-    return heading + '<p class="panel">Đăng nhập sẽ khả dụng khi Nếp Học được kết nối với Supabase.</p>';
+  if (smAccount.phase === 'unconfigured') {
+    return heading + '<p class="panel">Đăng nhập sẽ khả dụng khi trang được kết nối với Supabase.</p>';
   }
-  if (nepAccount.phase === 'loading') return heading + '<p role="status">Đang tải tài khoản…</p>';
-  if (nepAccount.phase === 'error') {
+  if (smAccount.phase === 'loading') return heading + '<p role="status">Đang tải tài khoản…</p>';
+  if (smAccount.phase === 'error') {
     return heading + '<div class="panel stack"><p role="status">Không tải được tài khoản. Hãy tải lại trang để thử lại.</p>' +
-      (nepAccount.user ? '<button data-account-action="sign-out">Đăng xuất</button>' : '') +
+      (smAccount.user ? '<button data-account-action="sign-out">Đăng xuất</button>' : '') +
       '<p id="account-status" role="status"></p></div>';
   }
-  if (!nepAccount.user) {
+  if (!smAccount.user) {
     return heading + `<section class="panel stack"><h2>Không gian học tập của bạn</h2>
       <p>Đăng nhập bằng Google để tạo thẻ môn và đồng bộ ảnh cá nhân.</p>
       <button data-account-action="sign-in">Tiếp tục với Google</button>
       <p id="account-status" role="status"></p></section>`;
   }
-  const editing = nepAccount.subjects.find(subject => subject.id === editId);
+  const editing = smAccount.subjects.find(subject => subject.id === editId);
   const subjectId = editing?.id ?? '';
   const imageInput = '<label>Ảnh JPEG, PNG hoặc WebP (tối đa 4 MB)<input type="file" name="image" accept="image/jpeg,image/png,image/webp"></label>';
   const removeImage = text => '<label class="check"><input type="checkbox" name="remove-image">' + text + '</label>';
   return heading + `<section class="panel line">
-    <p class="account-identity">${escapeHtml(nepAccount.user.email ?? 'Đã đăng nhập')}</p>
+    <p class="account-identity">${escapeHtml(smAccount.user.email ?? 'Đã đăng nhập')}</p>
     <button class="secondary" data-account-action="sign-out">Đăng xuất</button>
     </section><p id="account-status" class="status" role="status"></p>
     <div class="split section">
@@ -150,15 +202,16 @@ function accountPage(editId) {
         ${editing?.cover_path ? removeImage('Bỏ ảnh bìa hiện tại') : ''}
         <div class="line"><button>${editing ? 'Lưu thẻ môn' : 'Tạo thẻ môn'}</button>
         ${editing ? '<a href="#account" class="back">Hủy sửa</a>' : ''}</div>
+        ${editing ? '<button type="button" class="secondary" data-remove-subject="' + escapeHtml(subjectId) + '">Xóa thẻ môn</button>' : ''}
       </form>
       <form id="personal-background" class="panel stack">
         <h2>Ảnh nền</h2>${imageInput}
-        ${nepAccount.profile?.background_path ? removeImage('Dùng lại nền mặc định') : ''}
+        ${smAccount.profile?.background_path ? removeImage('Dùng lại nền mặc định') : ''}
         <button>Lưu ảnh nền</button>
       </form>
     </div>
     <section class="section stack"><h2>Môn học của tôi</h2>
-      <div class="grid">${nepAccount.subjects.map(card).join('') || '<p class="muted">Bạn chưa tạo thẻ môn nào.</p>'}</div>
+      <div class="grid">${smAccount.subjects.map(card).join('') || '<p class="muted">Bạn chưa tạo thẻ môn nào.</p>'}</div>
     </section>`;
 }
 
@@ -179,8 +232,7 @@ async function performAccountAction(control, action) {
 
 function subjectPage(subject) {
   const items = checklistForSubject(subject.id);
-  const personal = nepAccount.subjects.some(entry => entry.id === subject.id);
-  const cover = nepAccount.images.get(subject.cover_path);
+  const personal = smAccount.subjects.some(entry => entry.id === subject.id);
   const sections = Object.entries(quizGroups).map(([id, label]) => {
     const list = quizzesForSubject(subject.id).filter(quiz => quiz.group === id);
     return '<section class="panel stack"><h2>' + label + '</h2>' + (list.length ? list.map(quiz =>
@@ -189,10 +241,10 @@ function subjectPage(subject) {
   }).join('');
   return '<a class="back" href="#subjects">← Môn học</a>' + intro(escapeHtml(subject.name), 'Quiz ôn tập và ghi chú của môn.') +
     (personal ? link('#account/' + subject.id, 'Sửa thẻ môn') : '') +
-    (cover ? '<img class="subject-detail-cover" src="' + escapeHtml(cover) + '" alt="" referrerpolicy="no-referrer">' : '') +
+    coverImage(subject.cover_path, 'subject-detail-cover') +
     '<div class="split section"><div class="stack">' + (personal ? '' : sections) +
-    '<form id="notes" class="panel stack"><h2>Ghi chú bài giảng</h2><label>Ghi chú<textarea name="note" rows="5">' +
-    escapeHtml(studyData.notes[subject.id] || '') + '</textarea></label><button>Lưu ghi chú</button><p class="status" role="status"></p></form></div>' +
+    '<section id="notes" class="panel stack"><h2>Ghi chú bài giảng</h2><label>Ghi chú<textarea name="note" rows="5">' +
+    escapeHtml(studyData.notes[subject.id] || '') + '</textarea></label><p class="status" role="status">Ghi chú tự lưu khi bạn gõ.</p></section></div>' +
     '<section class="panel stack"><h2>Checklist ôn tập</h2><p>' + countCompletedItems(items) + '/' + items.length + ' mục đã học</p>' +
     items.map(item => '<div class="line row"><label class="check"><input type="checkbox" data-mark="' + escapeHtml(item.id) +
     '"' + (item.done ? ' checked' : '') + '><span>' + escapeHtml(item.title) + '</span></label><button type="button" class="secondary" data-remove="' +
@@ -218,7 +270,7 @@ function gpaPage(editId) {
     (studyData.grades.length ? ' / 4,00' : '') + '</p>' +
     terms.map(term => '<p class="line"><span>' + escapeHtml(term) + '</span><strong>' +
       formatGpa(studyData.grades.filter(row => row.term === term)) + '</strong></p>').join('') + '</section>' +
-    '<form class="panel stack" id="target"><h2>Mục tiêu GPA</h2><label>Mục tiêu hệ 4<input type="number" name="target" min="0" max="4" step="0.01" value="' +
+    '<form class="panel stack" id="target"><h2>Mục tiêu GPA</h2><p>' + describeGpaTarget(studyData.grades, studyData.target) + '</p><label>Mục tiêu hệ 4<input type="number" name="target" min="0" max="4" step="0.01" value="' +
     escapeHtml(studyData.target) + '" required></label><button>Lưu mục tiêu</button></form></div>' +
     '<form class="panel stack section" id="grade" data-id="' + escapeHtml(editing.id || '') + '"><h2>' + (editing.id ? 'Sửa môn đã học' : 'Thêm môn đã học') +
     '</h2><div class="fields"><label>Tên môn<input name="name" required maxlength="100" value="' + escapeHtml(editing.name || '') +
@@ -240,6 +292,7 @@ function render() {
   const [page, id] = location.hash.slice(1).split('/');
   activeSubject = page === 'subject' && allSubjects().find(subject => subject.id === id);
   const activeQuiz = page === 'quiz' && quizzes.find(quiz => encodeURIComponent(quiz.url) === id);
+  currentPage = activeQuiz ? 'quiz' : page;
   const activeNav = activeSubject || activeQuiz ? 'subjects' : ['subjects', 'progress', 'gpa', 'account'].includes(page) ? page : 'overview';
   document.querySelectorAll('nav a').forEach(anchor => {
     if (anchor.hash === '#' + activeNav) anchor.setAttribute('aria-current', 'page');
@@ -250,10 +303,42 @@ function render() {
     return;
   }
   appRoot.innerHTML = activeSubject ? subjectPage(activeSubject) :
-    ({subjects: library, progress: progressPage, gpa: gpaPage, account: () => accountPage(id)}[activeNav] || overview)();
+    ({subjects: library, progress: progressPage, gpa: () => gpaPage(editingGradeId), account: () => accountPage(id)}[activeNav] || overview)();
+}
+
+function fieldSelector(field) {
+  return (field.form ? '#' + field.form.id + ' ' : '') + '[name="' + field.name + '"]';
+}
+
+// Redraws the page without losing text that is typed but not submitted, or the caret position.
+function rerender() {
+  // Notes are saved on every keystroke, so the stored value is already the latest one.
+  const drafts = [...appRoot.querySelectorAll('input[name]:not([type="file"], [type="checkbox"])')]
+    .filter(field => field.value !== field.defaultValue)
+    .map(field => ({selector: fieldSelector(field), value: field.value}));
+  const focused = appRoot.contains(document.activeElement) && document.activeElement.name ? document.activeElement : null;
+  const focus = focused && {selector: fieldSelector(focused), start: focused.selectionStart, end: focused.selectionEnd};
+  render();
+  for (const {selector, value} of drafts) {
+    const field = appRoot.querySelector(selector);
+    if (!field) continue;
+    field.value = value;
+    if (field.id === 'search') field.dispatchEvent(new Event('input', {bubbles: true}));
+  }
+  const field = focus && appRoot.querySelector(focus.selector);
+  if (!field) return;
+  field.focus({preventScroll: true});
+  if (typeof focus.start === 'number') field.setSelectionRange(focus.start, focus.end);
 }
 
 appRoot.addEventListener('input', event => {
+  if (event.target.name === 'note') {
+    const saved = updateStudyData(data => { data.notes[activeSubject.id] = event.target.value; });
+    appRoot.querySelector('#notes .status').textContent = saved
+      ? 'Đã lưu ghi chú trong trình duyệt.'
+      : 'Không lưu được ghi chú. Nội dung hiện chỉ có trong phiên này.';
+    return;
+  }
   if (event.target.id !== 'search') return;
   const query = normalizeSearchText(event.target.value.trim());
   const matches = allSubjects().filter(subject => normalizeSearchText([subject.name, subject.code,
@@ -272,28 +357,21 @@ appRoot.addEventListener('submit', event => {
     const button = form.querySelector('button');
     void performAccountAction(button, async () => {
       if (form.id === 'personal-background') {
-        await nepAccount.saveBackground(data);
+        await smAccount.saveBackground(data);
       } else {
-        await nepAccount.saveSubject(form.dataset.subjectId, data);
+        await smAccount.saveSubject(form.dataset.subjectId, data);
         if (location.hash === '#account/' + form.dataset.subjectId) location.hash = '#account';
       }
     });
     return;
   }
-  if (form.id === 'notes') {
-    studyData.notes[activeSubject.id] = data.get('note');
-    const saved = saveStudyData(studyData, studyAccountId);
-    form.querySelector('.status').textContent = saved
-      ? 'Đã lưu ghi chú trong trình duyệt.'
-      : 'Không lưu được ghi chú. Nội dung hiện chỉ có trong phiên này.';
-    return;
-  }
   if (form.id === 'checklist') {
     const title = data.get('title').trim();
     if (!title) return;
-    studyData.checklist.push({id: crypto.randomUUID(), subject: activeSubject.id, title, done: false});
+    const item = {id: crypto.randomUUID(), subject: activeSubject.id, title, done: false};
+    updateOrWarn(latest => latest.checklist.push(item));
   }
-  if (form.id === 'target') studyData.target = data.get('target');
+  if (form.id === 'target') updateOrWarn(latest => { latest.target = data.get('target'); });
   if (form.id === 'grade') {
     const name = data.get('name').trim();
     const term = data.get('term').trim();
@@ -301,65 +379,141 @@ appRoot.addEventListener('submit', event => {
     const gradeEntry = {id: form.dataset.id || crypto.randomUUID(), name, term,
       credits: Number(data.get('credits')), score: Number(data.get('score'))};
     if (!Number.isSafeInteger(gradeEntry.credits) || gradeEntry.credits < 1 || !isScore(gradeEntry.score)) return;
-    const existingGrade = studyData.grades.find(entry => entry.id === gradeEntry.id);
-    if (existingGrade) Object.assign(existingGrade, gradeEntry);
-    else studyData.grades.push(gradeEntry);
+    updateOrWarn(latest => {
+      const existingGrade = latest.grades.find(entry => entry.id === gradeEntry.id);
+      if (existingGrade) Object.assign(existingGrade, gradeEntry);
+      else latest.grades.push(gradeEntry);
+    });
+    editingGradeId = '';
   }
-  saveOrWarn();
-  render();
+  form.reset();
+  rerender();
   if (form.id === 'checklist') document.querySelector('#checklist input').focus();
 });
 
 appRoot.addEventListener('change', event => {
-  const item = studyData.checklist.find(row => row.id === event.target.dataset.mark);
-  if (!item) return;
-  item.done = event.target.checked;
-  saveOrWarn();
-  render();
-  document.querySelector('[data-mark="' + CSS.escape(item.id) + '"]').focus();
+  if (event.target.id === 'backup-file') {
+    void importBackup(event.target);
+    return;
+  }
+  const id = event.target.dataset.mark;
+  if (!id) return;
+  const done = event.target.checked;
+  updateOrWarn(latest => {
+    const item = latest.checklist.find(row => row.id === id);
+    if (item) item.done = done;
+  });
+  rerender();
+  document.querySelector('[data-mark="' + CSS.escape(id) + '"]')?.focus();
 });
+
+function showStudyDataStatus(message) {
+  render();
+  appRoot.querySelector('#study-data-status').textContent = message;
+}
+
+function downloadBackup() {
+  const url = URL.createObjectURL(new Blob([exportStudyData(loadStudyData(studyAccountId))], {type: 'application/json'}));
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = 'sm-sao-luu-' + new Date().toISOString().slice(0, 10) + '.json';
+  anchor.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+async function importBackup(input) {
+  const accountId = studyAccountId;
+  const status = appRoot.querySelector('#study-data-status');
+  try {
+    const backup = importStudyData(await input.files[0].text());
+    if (accountId !== studyAccountId || !status.isConnected) return;
+    updateOrWarn(latest => mergeStudyData(latest, backup));
+    showStudyDataStatus('Đã gộp bản sao lưu vào dữ liệu hiện tại.');
+  } catch (error) {
+    status.textContent = error.message;
+    input.value = '';
+  }
+}
 
 appRoot.addEventListener('click', event => {
   const action = event.target.closest('button');
   if (!action) return;
   if (action.dataset.accountAction) {
-    void performAccountAction(action, action.dataset.accountAction === 'sign-in' ? nepAccount.signIn : nepAccount.signOut);
+    void performAccountAction(action, action.dataset.accountAction === 'sign-in' ? smAccount.signIn : smAccount.signOut);
+    return;
+  }
+  if (action.dataset.studyAction === 'export') downloadBackup();
+  if (action.dataset.studyAction === 'import') appRoot.querySelector('#backup-file').click();
+  if (action.dataset.studyAction === 'import-guest') {
+    updateOrWarn(latest => mergeStudyData(latest, loadStudyData(null)));
+    showStudyDataStatus('Đã gộp dữ liệu chế độ khách vào tài khoản này.');
+  }
+  if (action.dataset.removeSubject && confirm('Xóa thẻ môn này cùng checklist và ghi chú của môn?')) {
+    const id = action.dataset.removeSubject;
+    void performAccountAction(action, async () => {
+      await smAccount.removeSubject(id);
+      updateOrWarn(latest => {
+        latest.checklist = latest.checklist.filter(item => item.subject !== id);
+        delete latest.notes[id];
+      });
+      if (location.hash === '#account/' + id) location.hash = '#account';
+    });
     return;
   }
   if (action.dataset.edit || action.hasAttribute('data-cancel')) {
-    appRoot.innerHTML = gpaPage(action.dataset.edit);
+    editingGradeId = action.dataset.edit ?? '';
+    render();
     const gradeForm = appRoot.querySelector('#grade');
     gradeForm.classList.add('view-enter');
     gradeForm.querySelector('input').focus();
   }
   if (action.dataset.remove && confirm('Xóa mục checklist này?')) {
-    studyData.checklist = studyData.checklist.filter(item => item.id !== action.dataset.remove);
-    saveOrWarn();
-    render();
+    updateOrWarn(latest => { latest.checklist = latest.checklist.filter(item => item.id !== action.dataset.remove); });
+    rerender();
   }
   if (action.dataset.delete && confirm('Xóa môn này khỏi bảng điểm?')) {
-    studyData.grades = studyData.grades.filter(row => row.id !== action.dataset.delete);
-    saveOrWarn();
-    render();
+    updateOrWarn(latest => { latest.grades = latest.grades.filter(row => row.id !== action.dataset.delete); });
+    rerender();
   }
 });
 
 window.addEventListener('hashchange', () => {
+  editingGradeId = '';
   render();
   window.scrollTo(0, 0);
   for (const section of appRoot.children) {
     section.classList.add('view-enter');
   }
 });
+
+// Fires only when another tab changes the stored data.
+window.addEventListener('storage', event => {
+  if (event.key !== null && event.key !== storageKeyFor(studyAccountId)) return;
+  if (hasUnsavedData) return;
+  studyData = loadStudyData(studyAccountId);
+  if (currentPage !== 'quiz' && currentPage !== 'account') rerender();
+});
 render();
 
-void nepAccount.start(() => {
-  const accountId = nepAccount.user?.id ?? (nepAccount.phase === 'loading' ? 'pending' : null);
-  if (studyAccountId !== accountId) {
-    studyAccountId = accountId;
-    studyData = loadStudyData(accountId);
+function switchStudyAccount(accountId) {
+  if (studyAccountId === accountId) return;
+  const pendingData = studyAccountId === 'pending' && hasStudyData(studyData) ? studyData : null;
+  studyAccountId = accountId;
+  studyData = loadStudyData(accountId);
+  hasUnsavedData = false;
+  // Keep anything entered while the account was still loading.
+  if (pendingData) {
+    updateOrWarn(latest => mergeStudyData(latest, pendingData));
+    localStorage.removeItem(storageKeyFor('pending'));
+    localStorage.removeItem(storageKeyFor('pending', LEGACY_STORAGE_KEY));
   }
-  const background = nepAccount.images.get(nepAccount.profile?.background_path);
-  document.body.style.setProperty('--account-background', background ? 'url(' + JSON.stringify(background) + ')' : 'none');
-  render();
+}
+
+void smAccount.start(imagesOnly => {
+  switchStudyAccount(smAccount.user?.id ?? (smAccount.phase === 'loading' ? 'pending' : null));
+  applyAccountImages();
+  // Redrawing an open quiz would reload it and discard the answers.
+  if (imagesOnly || currentPage === 'quiz') return;
+  if (currentPage === 'account') render();
+  else rerender();
 });

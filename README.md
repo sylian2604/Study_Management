@@ -56,6 +56,6 @@ Nếu chỉ dùng cho cá nhân, hãy tắt đăng ký người dùng mới tron
 ## Nâng cấp từ bản dùng tên NEP
 
 1. Chạy lại toàn bộ `supabase/schema.sql` ngay trước khi push. File đổi tên bảng `nep_*` thành `sm_*` tại chỗ và giữ nguyên dữ liệu. Bản web cũ không tải được tài khoản cho đến khi bản mới xuất bản xong.
-2. Push lên main. Workflow vẫn nhận biến `NEP_SUPABASE_*` cũ, nên có thể đổi sang `SM_SUPABASE_*` trong GitHub sau.
+2. Push lên main. Workflow vẫn nhận biến `NEP_SUPABASE_*` cũ, nên có thể đổi sang `SM_SUPABASE_*` trong GitHub sau. Workflow dừng trước khi xuất bản nếu thiếu cấu hình hoặc chưa có bảng `sm_*`, nên trang đang chạy không bị ảnh hưởng.
 
 Dữ liệu trên trình duyệt và phiên đăng nhập tự chuyển sang tên mới ở lần mở đầu tiên. Bucket ảnh giữ tên `nep-images` vì Supabase không đổi tên bucket tại chỗ được.

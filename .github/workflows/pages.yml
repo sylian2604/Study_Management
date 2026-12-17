@@ -16,16 +16,31 @@ jobs:
     environment:
       name: github-pages
       url: ${{ steps.publish.outputs.page_url }}
+    env:
+      # Falls back to the old NEP_ variables until they are renamed in the repo settings.
+      SM_SUPABASE_URL: ${{ vars.SM_SUPABASE_URL || vars.NEP_SUPABASE_URL }}
+      SM_SUPABASE_PUBLISHABLE_KEY: ${{ vars.SM_SUPABASE_PUBLISHABLE_KEY || vars.NEP_SUPABASE_PUBLISHABLE_KEY }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      # A failure here leaves the currently published site untouched.
+      - name: Check Supabase setup
+        run: |
+          if [ -z "$SM_SUPABASE_URL" ] || [ -z "$SM_SUPABASE_PUBLISHABLE_KEY" ]; then
+            echo "::error::Thiếu biến SM_SUPABASE_URL hoặc SM_SUPABASE_PUBLISHABLE_KEY trong Settings → Actions → Variables."
+            exit 1
+          fi
+          for table in sm_profiles sm_subjects; do
+            status=$(curl -s -o /dev/null -w '%{http_code}' --max-time 30 \
+              -H "apikey: $SM_SUPABASE_PUBLISHABLE_KEY" "$SM_SUPABASE_URL/rest/v1/$table?select=user_id&limit=1" || true)
+            if [ "$status" = 404 ]; then
+              echo "::error::Chưa có bảng $table. Chạy supabase/schema.sql trong Supabase SQL Editor rồi chạy lại workflow."
+              exit 1
+            fi
+          done
       - run: node scripts/catalog.mjs
-        env:
-          # Falls back to the old NEP_ variables until they are renamed in the repo settings.
-          SM_SUPABASE_URL: ${{ vars.SM_SUPABASE_URL || vars.NEP_SUPABASE_URL }}
-          SM_SUPABASE_PUBLISHABLE_KEY: ${{ vars.SM_SUPABASE_PUBLISHABLE_KEY || vars.NEP_SUPABASE_PUBLISHABLE_KEY }}
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

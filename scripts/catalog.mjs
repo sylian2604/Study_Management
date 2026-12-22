@@ -1,4 +1,5 @@
 import {copyFile, mkdir, readdir, readFile, rm, writeFile} from 'node:fs/promises';
+import {createHash} from 'node:crypto';
 import {basename, dirname, extname, join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 
@@ -113,4 +114,12 @@ for (const subject of subjects) {
 const catalog = 'window.SM_CATALOG = ' + JSON.stringify({subjects, quizzes}, null, 2) + ';\n';
 await writeFile(join(root, 'catalog.js'), catalog);
 await writeFile(join(dist, 'catalog.js'), catalog);
+// Adds a content hash to each stylesheet and script, so a browser never mixes a new page with old cached files.
+const page = await readFile(join(dist, 'index.html'), 'utf8');
+const versioned = [];
+for (const match of page.matchAll(/(?:href|src)="([\w./-]+\.(?:css|js))"/g)) {
+  const hash = createHash('sha256').update(await readFile(join(dist, match[1]))).digest('hex').slice(0, 10);
+  versioned.push([match[0], match[0].replace(match[1], match[1] + '?v=' + hash)]);
+}
+await writeFile(join(dist, 'index.html'), versioned.reduce((html, [from, to]) => html.replace(from, to), page));
 console.log('Đã tạo bản web trong dist/ với ' + quizzes.length + ' quiz.');

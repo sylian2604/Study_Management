@@ -2,27 +2,27 @@ window.SM_CATALOG = {
   "subjects": [
     {
       "id": "kien-truc-may-tinh",
-      "name": "Kiến trúc máy tính",
+      "name": "Computer Architecture",
       "code": "KTMT"
     },
     {
       "id": "mo-hinh-hoa",
-      "name": "Mô Hình Hóa",
+      "name": "Mathematical Modelling",
       "code": "MHH"
     },
     {
       "id": "xac-suat-thong-ke",
-      "name": "Xác Suất Thống Kê",
+      "name": "Probability and Statistics",
       "code": "XSTK"
     },
     {
       "id": "dsa",
-      "name": "Cấu trúc dữ liệu và giải thuật",
+      "name": "Data Structures and Algorithms",
       "code": "DSA"
     },
     {
       "id": "kinh-te-chinh-tri",
-      "name": "Kinh tế chính trị",
+      "name": "Political Economy",
       "code": "KTCT"
     }
   ],
@@ -30,7 +30,7 @@ window.SM_CATALOG = {
     {
       "subject": "kien-truc-may-tinh",
       "group": "theo-chuong",
-      "title": "Pipeline - Quiz mẫu",
+      "title": "Pipeline - Sample Quiz",
       "url": "quizzes/kien-truc-may-tinh/theo-chuong/Pipeline%20-%20Quiz%20m%E1%BA%ABu.html"
     }
   ]

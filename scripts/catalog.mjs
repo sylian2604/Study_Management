@@ -41,7 +41,9 @@ async function collectQuizzes(subjectId, group, folders = []) {
 
   for (const entry of quizFiles) {
     const url = [...segments, entry.name].map(encodeURIComponent).join('/');
-    const title = entry === index ? folders.at(-1) : basename(entry.name, extname(entry.name));
+    const name = entry === index ? folders.at(-1) : basename(entry.name, extname(entry.name));
+    const title = url === 'quizzes/kien-truc-may-tinh/theo-chuong/Pipeline%20-%20Quiz%20m%E1%BA%ABu.html'
+      ? 'Pipeline - Sample Quiz' : name;
     quizzes.push({subject: subjectId, group, title, url});
     const target = join(dist, ...segments, entry.name + '.quiz.json');
     await mkdir(dirname(target), {recursive: true});
@@ -77,8 +79,9 @@ async function optionalEnv(name) {
   return process.env[name];
 }
 
-const [url, key] = await Promise.all([
+const [url, key, vapidPublicKey] = await Promise.all([
   optionalEnv('SM_SUPABASE_URL'), optionalEnv('SM_SUPABASE_PUBLISHABLE_KEY'),
+  optionalEnv('SM_VAPID_PUBLIC_KEY'),
 ]);
 let accountConfig = null;
 if (url || key) {
@@ -86,14 +89,20 @@ if (url || key) {
       !/^sb_publishable_[A-Za-z0-9_-]+$/.test(key ?? '')) {
     throw new Error('Cần URL Supabase chuẩn và khóa sb_publishable_ để bật tài khoản.');
   }
-  accountConfig = {url, key};
+  if (vapidPublicKey && !/^[A-Za-z0-9_-]{87}$/.test(vapidPublicKey)) throw new Error('SM_VAPID_PUBLIC_KEY không hợp lệ.');
+  accountConfig = {url, key, vapidPublicKey: vapidPublicKey || null};
 }
 
 // Start with a fresh output tree so removed quizzes cannot survive a rebuild.
 await rm(dist, {recursive: true, force: true});
 await mkdir(dist);
-for (const file of ['index.html', 'style.css', 'app.js', 'study-data.js', 'account.js', 'study-desk.webp']) {
+for (const file of ['index.html', 'style.css', 'app.js', 'study-data.js', 'account.js', 'library.js', 'study-desk.webp', 'planner-data.js', 'planner.js', 'planner.css',
+  'pomodoro.js', 'grade-chart.js', 'local-quizzes.js', 'reminder-settings.js', 'reminder-worker.js', 'study-sync.js']) {
   await copyFile(join(root, file), join(dist, file));
+}
+await mkdir(join(dist, 'fonts'));
+for (const entry of await listEntries(join(root, 'fonts'))) {
+  await copyFile(join(root, 'fonts', entry.name), join(dist, 'fonts', entry.name));
 }
 await writeFile(join(dist, 'account-config.js'), 'window.SM_ACCOUNT_CONFIG = ' + JSON.stringify(accountConfig) + ';\n');
 for (const subject of subjects) {

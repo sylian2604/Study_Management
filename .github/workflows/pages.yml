@@ -14,9 +14,10 @@ jobs:
   build:
     runs-on: ubuntu-latest
     env:
-      # Both values are public: the browser receives them. Repo variables with the same names override them.
+      # Public configuration; never put a service-role credential or VAPID private key here.
       SM_SUPABASE_URL: ${{ vars.SM_SUPABASE_URL || 'https://afhgqhjvcssrwukvburi.supabase.co' }}
       SM_SUPABASE_PUBLISHABLE_KEY: ${{ vars.SM_SUPABASE_PUBLISHABLE_KEY || 'sb_publishable_oWQ1ZPDZIF7rsA_UpgudVA_uUJT_F27' }}
+      SM_VAPID_PUBLIC_KEY: ${{ vars.SM_VAPID_PUBLIC_KEY }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -29,7 +30,7 @@ jobs:
             echo "::error::Thiếu biến SM_SUPABASE_URL hoặc SM_SUPABASE_PUBLISHABLE_KEY trong Settings → Actions → Variables."
             exit 1
           fi
-          for table in sm_profiles sm_subjects; do
+          for table in sm_profiles sm_subjects sm_folders sm_planner_entries sm_push_subscriptions sm_study_items; do
             status=$(curl -s -o /dev/null -w '%{http_code}' --max-time 30 \
               -H "apikey: $SM_SUPABASE_PUBLISHABLE_KEY" "$SM_SUPABASE_URL/rest/v1/$table?select=user_id&limit=1" || true)
             if [ "$status" = 404 ]; then
